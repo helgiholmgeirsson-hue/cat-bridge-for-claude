@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "CAT Bridge (development build)",
+  "version": "0.3.0",
+  "description": "Development build: loads the Phrase adapter into the Phrase web editor. No AI, no UI yet.",
+  "content_scripts": [
+    {
+      "matches": ["https://editor.memsource.com/twe/*"],
+      "js": ["adapters/phrase-adapter.js"],
+      "all_frames": true,
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ]
+}
