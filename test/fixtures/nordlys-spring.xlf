@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="nordlys-spring.html" source-language="en" target-language="da-DK" datatype="html">
+    <body>
+      <trans-unit id="1">
+        <source>Nordlys Denim — Spring Collection</source>
+        <target state="translated">Nordlys Denim — Forårskollektion</target>
+        <note>Brand name stays in English.</note>
+      </trans-unit>
+      <trans-unit id="2">
+        <source><g id="1">New in:</g> the Harbor Relaxed Tee</source>
+        <target state="translated"><g id="1">Nyhed:</g> Harbor Relaxed Tee</target>
+      </trans-unit>
+      <trans-unit id="3">
+        <source>Made from 100% organic cotton.</source>
+        <target state="translated">Fremstillet af 100 % økologisk bomuld.</target>
+        <note>Client style guide: no space before %.</note>
+      </trans-unit>
+      <trans-unit id="4">
+        <source>Includes 2 bonus patches.</source>
+        <target state="translated">Indeholder bonusmærker.</target>
+      </trans-unit>
+      <trans-unit id="5">
+        <source>Our premium selvedge denim softens with every wear.</source>
+        <target state="translated">Vores premium selvedge denim bliver blødere for hver gang du bærer den.</target>
+      </trans-unit>
+      <trans-unit id="6">
+        <source>Shop the tees</source>
+        <target state="translated">Shop t-shirts</target>
+      </trans-unit>
+      <trans-unit id="7">
+        <source>Made from 100% organic cotton.</source>
+        <target state="translated">Fremstillet af 100 % økologisk bomuld.</target>
+      </trans-unit>
+      <trans-unit id="8">
+        <source>Featuring Dorien Vane, the collection celebrates the sound of the north.</source>
+        <target state="translated">Med Dorian Vane hylder kollektionen nordens lyd.</target>
+      </trans-unit>
+      <trans-unit id="9">
+        <source>Free shipping on orders over €50.</source>
+        <target state="translated">Gratis fragt ved køb over 50 €.</target>
+      </trans-unit>
+      <trans-unit id="10">
+        <source>Easy to dress up or down.</source>
+        <target state="translated">Let at klæde op eller ned.</target>
+      </trans-unit>
+      <trans-unit id="11">
+        <source>Read our <g id="2">care guide</g> to keep your denim looking its best: wash it inside out in cold water, skip the tumble dryer and let it air-dry flat away from direct sunlight.</source>
+        <target state="translated">Læs vores <g id="2">plejeguide</g>, så dit denim holder sig flot: vask det på vrangen i koldt vand, undgå tørretumbleren, og lad det lufttørre liggende uden for direkte sollys.</target>
+      </trans-unit>
+      <trans-unit id="12">
+        <source>Sizes XS–XXL</source>
+        <target state="translated">Størrelser XS–XXL</target>
+      </trans-unit>
+      <trans-unit id="13">
+        <source>Limited edition</source>
+        <target state="new"/>
+      </trans-unit>
+      <trans-unit id="14">
+        <source>Shop the tees</source>
+        <target state="translated">Shop T-shirts</target>
+      </trans-unit>
+      <trans-unit id="15">
+        <source>Back in stock: the Fjord Utility Shirt</source>
+        <target state="translated">Tilbage på lager: Fjord Utility Shirt</target>
+      </trans-unit>
+      <trans-unit id="16">
+        <source>Learn more </source>
+        <target state="translated">Læs mere</target>
+      </trans-unit>
+      <trans-unit id="17">
+        <source>Questions? Contact us at hello@nordlys.example.</source>
+        <target state="translated">Spørgsmål? Kontakt os på hello@nordlys.example</target>
+      </trans-unit>
+      <trans-unit id="18">
+        <source><g id="3">Limited stock.</g> Order today.</source>
+        <target state="translated"><g id="3">Begrænset lager.</g> Bestil i dag.</target>
+      </trans-unit>
+      <trans-unit id="19">
+        <source>Made in Portugal.</source>
+        <target state="final">Produceret i Portugal.</target>
+      </trans-unit>
+      <trans-unit id="20">
+        <source>Nordlys Denim</source>
+        <target state="final">Nordlys Denim</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

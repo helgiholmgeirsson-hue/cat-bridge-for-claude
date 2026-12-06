@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tmx version="1.4">
+  <header creationtool="CAT Bridge fixtures" creationtoolversion="1" segtype="sentence" o-tmf="none" adminlang="en" srclang="en" datatype="plaintext"/>
+  <body>
+    <tu>
+      <tuv xml:lang="en"><seg>Made from 100% organic cotton.</seg></tuv>
+      <tuv xml:lang="da-DK"><seg>Fremstillet af 100% økologisk bomuld.</seg></tuv>
+    </tu>
+    <tu>
+      <tuv xml:lang="en"><seg>Shop the tees</seg></tuv>
+      <tuv xml:lang="da-DK"><seg>Shop T-shirts</seg></tuv>
+    </tu>
+    <tu>
+      <tuv xml:lang="en"><seg>Free shipping on orders over €40.</seg></tuv>
+      <tuv xml:lang="da-DK"><seg>Gratis fragt ved køb over 40 €.</seg></tuv>
+    </tu>
+    <tu>
+      <tuv xml:lang="en"><seg>Back in stock: the Harbor Utility Shirt</seg></tuv>
+      <tuv xml:lang="da-DK"><seg>Tilbage på lager: Harbor Utility Shirt</seg></tuv>
+    </tu>
+    <tu>
+      <tuv xml:lang="en"><seg>Made in Italy.</seg></tuv>
+      <tuv xml:lang="da-DK"><seg>Produceret i Italien.</seg></tuv>
+    </tu>
+    <tu>
+      <tuv xml:lang="en"><seg>Easy to style for any occasion.</seg></tuv>
+      <tuv xml:lang="da-DK"><seg>Nem at style til enhver lejlighed.</seg></tuv>
+    </tu>
+    <tu>
+      <tuv xml:lang="en"><seg>Sizes XS–XXL</seg></tuv>
+      <tuv xml:lang="da-DK"><seg>Størrelser XS–XXL</seg></tuv>
+    </tu>
+  </body>
+</tmx>
