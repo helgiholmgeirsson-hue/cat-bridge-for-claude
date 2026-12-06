@@ -97,15 +97,28 @@ trial account (test log at the end).
 - Also present: `TWE.webApi.runQa(projectUid, [jobPartUid], {…})` and `updateQaIgnoredWarnings`
   (not yet used).
 
-## Comments (read verified, write not yet)
-- Store actions: `createThreads`, `createReply`, `updateThreadsStates`, `deleteThread`.
-- Web API: `createConversations`, `updateConversations`, `addCommentV3`, `updateComments`.
-- Argument shapes still to be captured (e.g. by recording one resolve done by hand).
+## Comments (verified on the trial job)
+Request shapes were captured from the editor's own calls when a comment was created,
+answered and resolved by hand, then repeated through the API.
+- Read from the server: `TWE.webApi.getConversationsForJobParts([jobUid])`
+  (= `POST /web/api2/v1/jobs/conversations/find`). The store (`comment.conversations`) lags
+  behind writes made through the API; it catches up when the editor polls.
+- Create: `TWE.webApi.createConversations({items:[{comment:{text}, jobPart:{uid}, references:
+  {commentedText, transGroupId, segmentId}}]})` → `POST /web/api2/v1/conversations/plains` (201).
+  `transGroupId` is the number after the colon in the segment id.
+- Reply: `TWE.webApi.addCommentV3(jobUid, threadId, {text})` →
+  `POST /web/api2/v3/jobs/{job}/conversations/plains/{thread}/comments` (201).
+- Resolve / reopen: `TWE.webApi.updateConversations({items:[{correlation:null, jobPart:{uid},
+  conversation:{id}, status:'resolved'|'unresolved'}]})` → `PUT /web/api2/v1/conversations/plains`.
+  Answers 202 and is applied a moment later; a read straight after can still show the old
+  state, so the adapter confirms the change by reading again.
+- Who gets notified could not be seen in a one-user trial account.
 
 ## Network calls that do not change content
 `transMemories/searchSegment`, `termBases/searchInTextByJob`, `translateNonTranslatables`,
 `translateWithMachineTranslation`, `jobs/conversations/find`, `jobs/updates` (polling),
-`spellCheck/check`, `qualityAssurances/run`, `/web/internal/v1/events` (analytics).
+`spellCheck/check`, `qualityAssurances/run`, `mentions/users`, `notifications/count/unseen`,
+`/web/internal/v1/events` and `/event` (analytics).
 Everything else that is not GET is treated as a write by the guard.
 
 ## TMS API from a logged-in TMS page (test setup only)
@@ -120,7 +133,7 @@ Everything else that is not GET is treated as a write by the guard.
 - Trial defaults seen: MT pre-translation of empty segments on import; `state="final"` in XLIFF
   is not imported as confirmed; source editing and locked-segment editing allowed for linguists.
 
-## Test log – trial job (7 Dec 2026, adapter 0.3.0)
+## Test log – trial job (7 Dec 2026, adapter 0.3.0–0.4.0)
 | Test | Result |
 |---|---|
 | Read-only discovery, 20 segments | TM/TB for all segments in 1.9 s, no writes, no changes |
@@ -138,11 +151,13 @@ Everything else that is not GET is treated as a write by the guard.
 | Ignore / un-ignore one warning | `POST` / `DELETE ignoredWarnings`; state verified |
 | Locked segment (unit 12) | Edit refused: `LOCKED` |
 | Hidden tab | Writes complete, timers about 1 s each |
+| Comment created, answered, resolved and reopened (by hand and through the API) | All four work; state confirmed from the server after a few seconds |
+| Job status | No status-changing call among about 300 non-GET calls in the session; the adapter has no such function |
 
 ## Open items
-1. Comments: capture create / reply / resolve shapes; check what Phrase notifies.
+1. Comments: check what other participants are notified of (needs a second user).
 2. QA through `TWE.webApi.runQa` (JSON) instead of the panel; virtualised QA list with many rows.
-3. Completion: confirm that nothing in CAT Bridge can change the job status (code review + test).
+3. Completion: repeat the job-status check with a linguist account.
 4. Source-editing pitfall: reproduce on the trial job and confirm the guard reports it.
 5. Large jobs: are all segments in `translationTable.segments`, or loaded in pages?
 6. Linguist account (not admin): which settings and buttons differ.
