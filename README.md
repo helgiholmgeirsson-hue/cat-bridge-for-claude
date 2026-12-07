@@ -33,6 +33,8 @@ development manifest. There is no AI and no user interface yet.
   original text is put back. All segments are compared before and after each write, so side
   effects (repetitions, pre-translation) are reported.
 - Every network call that is not a lookup is logged.
+- Comments are read from the server; adding, answering and resolving are separate calls that
+  the user interface must only make after the user has approved them.
 
 ## Layout
 ```

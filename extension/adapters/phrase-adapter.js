@@ -1,5 +1,5 @@
 /*
- * CAT Bridge – Phrase adapter  v0.3.0
+ * CAT Bridge – Phrase adapter  v0.4.0
  *
  * Runs in the MAIN world of the Phrase web editor (https://editor.memsource.com/twe/*).
  * In the extension it is a content script with "world": "MAIN" and all_frames: true,
@@ -22,7 +22,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '0.3.0';
+  const VERSION = '0.4.0';
 
   class PhraseAdapterError extends Error {
     constructor(code, message, details) {
@@ -281,6 +281,68 @@
     }));
   }
 
+  // Server view of the comments (the store above can lag behind writes made through the API).
+  function conversationOut(c, byId) {
+    if (!c) return null;
+    return {
+      threadId: c.id, type: c.type,
+      display: byId ? byId.get(get(c, 'references.segmentId')) || null : null,
+      state: get(c, 'status.name') || get(c, 'status.state') || null,
+      deleted: !!c.deleted,
+      comments: (c.comments || []).map((x) => ({ id: x.id, text: x.text, created: x.dateCreated })),
+    };
+  }
+  async function fetchComments() {
+    const byId = new Map(segs().map((s) => [s.model.id, s.model.displayPosition]));
+    const list = await twe().webApi.getConversationsForJobParts([ids().jobUid]);
+    return (list || []).map((c) => conversationOut(c, byId)).filter((c) => c && !c.deleted);
+  }
+
+  // ---------- comments: writes ----------
+  // These reach other people (project managers, reviewers). The caller decides when the user
+  // has approved; CAT Bridge never sends a reply or a new comment on its own.
+  function plainTarget(s) {
+    return safe(() => textModel(s).getTextModelNodes().map(raw).filter((n) => !(n.isTag && n.isTag())).map((n) => n.getText()).join(''), '');
+  }
+  async function addComment(display, text) {
+    if (!text || typeof text !== 'string') throw new PhraseAdapterError('BAD_INPUT', 'Comment text is required.');
+    installNetWatch();
+    const s = seg(display);
+    const { jobUid } = ids();
+    const res = await twe().webApi.createConversations({ items: [{
+      comment: { text }, jobPart: { uid: jobUid },
+      references: { commentedText: plainTarget(s), transGroupId: Number(String(s.model.id).split(':').pop()), segmentId: s.model.id },
+    }] });
+    const id = get(res, 'conversations.0.id');
+    if (!id) throw new PhraseAdapterError('COMMENT_FAILED', 'Phrase did not confirm the new comment.');
+    return waitForThread(id, () => true, 'COMMENT_UNCONFIRMED');
+  }
+  async function replyToComment(threadId, text) {
+    if (!text || typeof text !== 'string') throw new PhraseAdapterError('BAD_INPUT', 'Reply text is required.');
+    installNetWatch();
+    const res = await twe().webApi.addCommentV3(ids().jobUid, threadId, { text });
+    if (!res || !res.id) throw new PhraseAdapterError('REPLY_FAILED', 'Phrase did not confirm the reply.');
+    return { threadId, commentId: res.id };
+  }
+  async function setCommentResolved(threadId, resolved) {
+    installNetWatch();
+    const want = resolved ? 'resolved' : 'unresolved';
+    const res = await twe().webApi.updateConversations({ items: [{ correlation: null, jobPart: { uid: ids().jobUid }, conversation: { id: threadId }, status: want }] });
+    const c = (get(res, 'conversations') || []).find((x) => x.id === threadId);
+    if (!c || get(c, 'status.name') !== want) throw new PhraseAdapterError('COMMENT_STATE_FAILED', 'Phrase did not accept the comment state.', { state: c ? get(c, 'status.name') : null });
+    // The update answers 202 and is applied a moment later; confirm it from the server.
+    return waitForThread(threadId, (t) => t.state === want, 'COMMENT_STATE_UNCONFIRMED');
+  }
+  async function waitForThread(threadId, ok, code, timeoutMs = 15000) {
+    const t0 = Date.now(); let last = null;
+    while (Date.now() - t0 < timeoutMs) {
+      last = (await fetchComments()).find((t) => t.threadId === threadId) || null;
+      if (last && ok(last)) return last;
+      await sleep(1000);
+    }
+    throw new PhraseAdapterError(code, 'The change was accepted by Phrase but is not visible yet.', { last });
+  }
+
   // ---------- navigation (target only) ----------
   async function goTo(display, opts = {}) {
     const tt = table();
@@ -327,7 +389,7 @@
   // POST calls that do not change job content (lookups the editor makes when a segment is
   // opened, polling, spell check, QA runs, analytics).
   // translateWithMachineTranslation reads an MT suggestion but may count against the MT quota.
-  const READ_ONLY_CALLS = /transMemories\/searchSegment|termBases\/searchInTextByJob|translateNonTranslatables|translateWithMachineTranslation|conversations\/find|jobs\/updates|\/log\.json|\/events|spellCheck|suggestions|qualityAssurances\/run|runQa/;
+  const READ_ONLY_CALLS = /transMemories\/searchSegment|termBases\/searchInTextByJob|translateNonTranslatables|translateWithMachineTranslation|conversations\/find|jobs\/updates|mentions\/users|notifications\/count|\/log\.json|\/events?\b|spellCheck|suggestions|qualityAssurances\/run|runQa/;
   function writesSince(k) { return net.slice(k).filter((x) => !READ_ONLY_CALLS.test(x.path)); }
   function netMark() { return net.length; }
 
@@ -472,8 +534,8 @@
 
   window.CatBridgePhrase = Object.freeze({
     VERSION, PhraseAdapterError, health, getJob, getSegments, getResources, discover,
-    getComments, goTo, snapshot, diffSnapshots, installNetWatch, netMark, writesSince,
-    applyEdit, setConfirmed, runQA, readQA, setIgnored,
+    getComments, fetchComments, goTo, snapshot, diffSnapshots, installNetWatch, netMark, writesSince,
+    applyEdit, setConfirmed, runQA, readQA, setIgnored, addComment, replyToComment, setCommentResolved,
     _internal: Object.freeze({ modelTokens, textTokens, planEdits, tagStrings, sourceTags }),
   });
 })();
