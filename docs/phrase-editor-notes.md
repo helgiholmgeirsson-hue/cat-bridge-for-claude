@@ -1,6 +1,6 @@
 # Phrase web editor – findings
 
-Phrase build 26.24.17, December 2026. Structure only; no job content is recorded here.
+Phrase builds 26.24.17 and 26.24.19, December 2026. Structure only; no job content is recorded here.
 Two rounds of testing: a read-mostly exploration of a 30-segment job, in which every
 change was restored and verified after reload by comparing hashes of all targets and the
 confirmation state of all segments, and a full write test on an invented job in a Phrase
@@ -153,6 +153,27 @@ Everything else that is not GET is treated as a write by the guard.
 | Hidden tab | Writes complete, timers about 1 s each |
 | Comment created, answered, resolved and reopened (by hand and through the API) | All four work; state confirmed from the server after a few seconds |
 | Job status | No status-changing call among about 300 non-GET calls in the session; the adapter has no such function |
+
+## Build 26.24.19 (8 Dec 2026, adapter 0.5.0)
+- Some store fields are refs in this build. `__v_raw` of `translationTable` shows `segments`
+  and `totalSegments` as ref objects; reading through the reactive store state
+  (`pinia.state.value.translationTable.segments`) still returns the array, which is what the
+  adapter does. Avoid `raw()` on whole stores.
+- Editability: `readOnlyMode.isReadOnlyMode` and the opened job part's `readOnly`
+  (`TWE.jobParts.getOpenedJobParts()[0]`) both report it; the part also has `status`
+  (`NEW`, `ACCEPTED`, …). An admin's own job in status New is editable (`readOnly: false`).
+- `services.tweConfig.projectWorkflowStepsCount` is `0` for a project without workflow steps;
+  the editor then shows no workflow label and the file name ends in `-T`.
+- Repetition settings: `tweConfig._repetitionSettings` = `{autoPropagateRepetitions,
+  confirmRepetitions, lockSubsequentRepetitions, autoPropagateToLockedRepetitions}`.
+- Selection: `translationTable.activeSegment`, `selectedSegmentsData`; the table's
+  `getActiveSegment()` and `getUnsavedSegments()` are unchanged. `qa.selectedWarnings` exists
+  only after the QA panel has been used; `comment.focusedInputId` and
+  `temporaryHighlightedComment` hold the comment focus.
+- DOM selectors used by the product's reader are unchanged (`#segment-position-N`,
+  `.twe_position`, `.twe_confirm_icon button`, `.lock_icon`, `#job-status-button`,
+  `#status-bar-segments`, `#filter-text-source/target` placeholders).
+- Not yet run on this build: `applyPlainEdit` and `setPlainConfirmed` on a live job.
 
 ## Open items
 1. Comments: check what other participants are notified of (needs a second user).
