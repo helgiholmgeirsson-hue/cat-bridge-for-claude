@@ -27,7 +27,9 @@ development manifest. There is no AI and no user interface yet.
 
 ## Safety rules in the adapter
 - The cursor never goes into the source.
-- Locked segments are never written or confirmed.
+- Locked segments are never written or confirmed, and nothing is written unless Phrase
+  reports that the job is editable. A read-only flag the adapter cannot read counts as
+  read-only.
 - Tags are never added, removed or reordered.
 - Every write is verified in the editor before it is saved; if verification fails, the
   original text is put back. All segments are compared before and after each write, so side
@@ -51,8 +53,17 @@ test/fixtures/                       invented en→da test job, TM, termbase and
 3. Open DevTools, choose the `editor.memsource.com` frame in the console's context menu and run
    `CatBridgePhrase.health()`, then paste `tools/readonly-smoke-test.js`.
 
-`applyEdit`, `setConfirmed` and `setIgnored` change the job. Use them on test jobs only.
-Confirming writes to the project TM, and that cannot be undone from the editor.
+`applyEdit`, `applyPlainEdit`, `setConfirmed`, `setPlainConfirmed` and `setIgnored` change the
+job. Use them on test jobs only. Confirming writes to the project TM, and that cannot be undone
+from the editor.
+
+`capabilities()` answers what the editor allows right now: Phrase's read-only flag, the job
+status, the number of workflow steps and the repetition settings. `applyPlainEdit` and
+`setPlainConfirmed` are for callers that show targets without tags: they build the tag
+notation from Phrase's own text model and refuse a change that crosses a tag.
+
+The CAT Bridge product (`helgiholmgeirsson-hue/CAT-bridge`) carries this adapter unchanged in
+`extension/phrase-state.js`, behind a message bridge for its side panel.
 
 ## Test material
 `test/fixtures` holds an invented English → Danish job (XLIFF), a TM (TMX) and a termbase

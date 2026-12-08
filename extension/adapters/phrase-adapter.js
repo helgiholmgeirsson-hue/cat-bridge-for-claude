@@ -1,5 +1,5 @@
 /*
- * CAT Bridge – Phrase adapter  v0.4.0
+ * CAT Bridge – Phrase adapter  v0.5.0
  *
  * Runs in the MAIN world of the Phrase web editor (https://editor.memsource.com/twe/*).
  * In the extension it is a content script with "world": "MAIN" and all_frames: true,
@@ -9,7 +9,8 @@
  *
  * Safety rules built in:
  *   - the cursor never goes into the SOURCE; goTo() stops if it ends up there
- *   - locked segments are never written
+ *   - locked segments are never written, and nothing is written unless Phrase reports
+ *     that the job is editable (an unreadable read-only flag counts as read-only)
  *   - tags are never added, removed or reordered; only text is typed or deleted around
  *     them (text may move into or out of a tag pair, as a translator would do it)
  *   - every write is checked: the text is verified in the editor before saving, the
@@ -22,7 +23,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
 
   class PhraseAdapterError extends Error {
     constructor(code, message, details) {
@@ -88,6 +89,7 @@
   }
   const tagStrings = (tokens) => tokens.filter((t) => t.tag).map((t) => t.s);
   const TAG_LIKE = /\{[^{}<>\s]{1,12}[>}]|<[^{}<>\s]{1,12}\}/g;
+  const plain = (text) => String(text || '').replace(TAG_LIKE, '');
   function sourceTags(s) {
     const fromModel = safe(() => tagStrings(modelTokens(s.getSourceTextModel())), null);
     return fromModel || (String(s.model.sourceText || '').match(TAG_LIKE) || []);
@@ -157,21 +159,34 @@
   }
 
   // ---------- read ----------
+  function openedPart() { return safe(() => raw(get(twe().jobParts.getOpenedJobParts(), '0')), null) || null; }
+  // true or false only when Phrase says so; null when neither the editor state nor the job part
+  // reports it. Callers must treat null as "not editable".
+  function readOnlyFlag() {
+    const flags = [safe(() => storeState('readOnlyMode').isReadOnlyMode, undefined), safe(() => openedPart().readOnly, undefined)]
+      .filter((v) => typeof v === 'boolean');
+    return flags.length ? flags.some(Boolean) : null;
+  }
   function getJob() {
     const tt = storeState('translationTable');
     const cfg = raw(storeState('services').tweConfig) || {};
     const all = segs();
+    const steps = cfg.projectWorkflowStepsCount;
     return {
       adapterVersion: VERSION,
       phraseBuild: cfg.buildVersion || null,
       totalSegments: tt.totalSegments || all.length,
       confirmedSegments: all.filter((s) => safe(() => s.is_confirmed(), false)).length,
-      readOnly: !!safe(() => storeState('readOnlyMode').isReadOnlyMode, false),
-      jobStatus: safe(() => storeState('jobStatus').jobStatusState, null),
+      readOnly: readOnlyFlag(),
+      jobStatus: safe(() => storeState('jobStatus').jobStatusState, null) || safe(() => openedPart().status, null),
+      workflowSteps: Number.isInteger(steps) ? steps : null,
+      workflowLevel: safe(() => all[0].workflow_step, null),
       unsavedSegments: safe(() => table().getUnsavedSegments().length, null),
       settings: {
         autoPropagateRepetitions: get(cfg, '_repetitionSettings.autoPropagateRepetitions'),
         confirmRepetitions: get(cfg, '_repetitionSettings.confirmRepetitions'),
+        autoPropagateToLockedRepetitions: get(cfg, '_repetitionSettings.autoPropagateToLockedRepetitions'),
+        lockSubsequentRepetitions: get(cfg, '_repetitionSettings.lockSubsequentRepetitions'),
         linguistMayCompleteJobWithQaWarnings: cfg._linguistMayCompleteJobWithQaWarnings,
         strictWorkflowFinish: cfg._strictWorkflowFinish,
         editingOfSourceAllowed: cfg.isEditingOfSourceOfSegmentsByLinguistEnabled,
@@ -183,6 +198,27 @@
         afterConfirmJump: get(cfg, 'settings.cat.afterConfirmJump'),
       },
     };
+  }
+
+  // What the editor lets a caller do right now, in one answer.
+  function capabilities() {
+    const job = getJob();
+    const known = (v) => (typeof v === 'boolean' ? v : null);
+    return {
+      readOnly: job.readOnly, writable: job.readOnly === false, jobStatus: job.jobStatus,
+      workflowSteps: job.workflowSteps, workflowLevel: job.workflowLevel, unsaved: job.unsavedSegments,
+      build: job.phraseBuild, adapterVersion: VERSION,
+      repetitions: {
+        propagate: known(job.settings.autoPropagateRepetitions), confirm: known(job.settings.confirmRepetitions),
+        toLocked: known(job.settings.autoPropagateToLockedRepetitions),
+      },
+    };
+  }
+  function requireWritable() {
+    const ro = readOnlyFlag();
+    if (ro !== false) {
+      throw new PhraseAdapterError('READ_ONLY', ro ? 'Phrase opened this job read-only.' : 'Phrase did not report whether this job can be edited.');
+    }
   }
 
   function notesOf(m) {
@@ -417,6 +453,7 @@
   async function applyEdit({ display, expected, desired, save = true }) {
     if (typeof desired !== 'string') throw new PhraseAdapterError('BAD_INPUT', 'desired must be a string in tag notation.');
     installNetWatch();
+    requireWritable();
     const s = seg(display);
     if (isLocked(s)) throw new PhraseAdapterError('LOCKED', 'Segment is locked.');
     const before = await snapshot();
@@ -458,10 +495,76 @@
     return { display, changed: true, edits, saved, prefilled, affected, unexpected };
   }
 
+  // ---------- plain-text callers ----------
+  // For callers that show targets without tags (the CAT Bridge panel). The tag notation that
+  // applyEdit needs is built here from Phrase's own text model. A change must stay within one
+  // run of text: a tag inside the changed text, or an insertion exactly at a tag, is refused,
+  // because the plain text cannot say on which side of the tag the new text belongs.
+  const plainOf = (tokens) => tokens.filter((t) => !t.tag).map((t) => t.s).join('');
+  const sameText = (a, b) => String(a || '').replace(/[\s\u00a0\u202f]+/g, ' ').trim() === String(b || '').replace(/[\s\u00a0\u202f]+/g, ' ').trim();
+  function desiredFromPlain(tm, tokens, target) {
+    const have = tokens.filter((t) => !t.tag).map((t) => t.s);
+    const want = graphemes(tm, target);
+    let l = 0; while (l < have.length && l < want.length && have[l] === want[l]) l++;
+    let r = 0; while (r < have.length - l && r < want.length - l && have[have.length - 1 - r] === want[want.length - 1 - r]) r++;
+    const end = have.length - r;
+    const insert = want.slice(l, want.length - r);
+    let g = 0; const tagAt = [];
+    for (const t of tokens) { if (t.tag) tagAt.push(g); else g++; }
+    if (tagAt.some((at) => (at > l && at < end) || (l === end && at === l))) {
+      throw new PhraseAdapterError('CROSSES_TAG', 'This change crosses an inline tag. Review it in Phrase.');
+    }
+    const out = []; g = 0; let placed = false;
+    for (const t of tokens) {
+      if (t.tag) { out.push(t.s); continue; }
+      if (g === l && !placed) { out.push(...insert); placed = true; }
+      if (g < l || g >= end) out.push(t.s);
+      g++;
+    }
+    if (!placed) out.push(...insert);
+    return out.join('');
+  }
+  async function applyPlainEdit({ display, source, expected, target }) {
+    if (typeof expected !== 'string' || typeof target !== 'string') throw new PhraseAdapterError('BAD_INPUT', 'expected and target must be strings.');
+    requireWritable();
+    const s = seg(display);
+    if (source != null && !sameText(plain(s.model.sourceText), source)) {
+      throw new PhraseAdapterError('WRONG_SEGMENT', 'The segment source in Phrase differs from the reviewed source.');
+    }
+    const tm = textModel(s);
+    const tokens = modelTokens(tm);
+    const current = plainOf(tokens);
+    if (current !== expected) throw new PhraseAdapterError('CONFLICT', 'Target changed in Phrase since it was reviewed.', { current });
+    if (current === target) return { display, changed: false, saved: false, prefilled: false, affected: [], unexpected: [], target: current };
+    const result = await applyEdit({ display, expected: tm.getText(), desired: desiredFromPlain(tm, tokens, target) });
+    if (result.changed && !result.saved) {
+      throw new PhraseAdapterError('SAVE_UNVERIFIED', 'Phrase did not confirm saving the segment. Inspect it before continuing.', { display });
+    }
+    return Object.assign({}, result, { target: plainOf(modelTokens(textModel(seg(display)))) });
+  }
+  async function setPlainConfirmed({ display, source, expected, confirmed }) {
+    const s = seg(display);
+    if (source != null && !sameText(plain(s.model.sourceText), source)) {
+      throw new PhraseAdapterError('WRONG_SEGMENT', 'The segment source in Phrase differs from the reviewed source.');
+    }
+    if (expected != null && plainOf(modelTokens(textModel(s))) !== expected) {
+      throw new PhraseAdapterError('CONFLICT', 'Target changed in Phrase since it was reviewed.');
+    }
+    const result = await setConfirmed(display, confirmed === true);
+    const others = (result.changed || []).filter((x) => x.display !== display);
+    return {
+      display, confirmed: safe(() => seg(display).is_confirmed(), null),
+      propagated: others.filter((x) => x.textChanged).map((x) => x.display),
+      alsoConfirmed: others.filter((x) => x.levelChanged).map((x) => x.display),
+      changed: result.changed || [],
+    };
+  }
+
   // Toggle confirmation through the row icon, as a user would. Returns which segments
   // changed (repetitions may follow when confirmRepetitions is on).
   async function setConfirmed(display, confirmed) {
     installNetWatch();
+    requireWritable();
     const s = seg(display);
     if (isLocked(s)) throw new PhraseAdapterError('LOCKED', 'Segment is locked.');
     if (safe(() => s.is_confirmed(), false) === confirmed) return { display, changed: [] };
@@ -519,6 +622,14 @@
     return true;
   }
 
+  // The segment the user has open and its unresolved comment threads.
+  function getSelection() {
+    const active = safe(() => table().getActiveSegment(), null);
+    const display = active && active.model ? active.model.displayPosition : null;
+    const threads = safe(() => getComments(), []).filter((t) => t.display === display && String(t.state || '').toLowerCase() !== 'resolved');
+    return { active: display, unsaved: safe(() => table().getUnsavedSegments().length, null), threads };
+  }
+
   function health() {
     const c = {};
     c.editorPage = location.hostname === 'editor.memsource.com' && location.pathname.startsWith('/twe/');
@@ -533,9 +644,9 @@
   }
 
   window.CatBridgePhrase = Object.freeze({
-    VERSION, PhraseAdapterError, health, getJob, getSegments, getResources, discover,
+    VERSION, PhraseAdapterError, health, getJob, capabilities, getSegments, getResources, discover, getSelection,
     getComments, fetchComments, goTo, snapshot, diffSnapshots, installNetWatch, netMark, writesSince,
-    applyEdit, setConfirmed, runQA, readQA, setIgnored, addComment, replyToComment, setCommentResolved,
-    _internal: Object.freeze({ modelTokens, textTokens, planEdits, tagStrings, sourceTags }),
+    applyEdit, applyPlainEdit, setConfirmed, setPlainConfirmed, runQA, readQA, setIgnored, addComment, replyToComment, setCommentResolved,
+    _internal: Object.freeze({ modelTokens, textTokens, planEdits, tagStrings, sourceTags, desiredFromPlain, graphemes }),
   });
 })();
